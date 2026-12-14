@@ -2,9 +2,9 @@
 
 Forever CLR is an independent, open-source project that maintains .NET 8 after Microsoft's end of support by backporting applicable security fixes. This repository builds the Windows `NuGet.exe` and client libraries. A project can reference `Forever.NuGet.Protocol` and load the original `NuGet.Protocol` assembly.
 
-The servicing branch here is [`net8-servicing`](https://github.com/marius-bughiu/NuGet.Client/tree/net8-servicing). Each stable .NET `10.0.P` servicing release maps to one Forever CLR `8.0.(100 + P)` release after all applicable advisories are resolved. For example, `10.0.16` maps to `8.0.116`. The SDK keeps its own feature-band version. Public NuGet packages use the `Forever.` prefix and preserve upstream assembly names. [Version policy](https://github.com/marius-bughiu/dotnet#release-versions)
+The servicing branch here is [`release/8.0`](https://github.com/marius-bughiu/NuGet.Client/tree/release/8.0). Each stable .NET `10.0.P` servicing release maps to one Forever CLR `8.0.(100 + P)` release after all applicable advisories are resolved. For example, `10.0.16` maps to `8.0.116`. The SDK keeps its own feature-band version. Public NuGet packages use the `Forever.` prefix and preserve upstream assembly names. [Version policy](https://github.com/marius-bughiu/dotnet#release-versions)
 
-[Download Forever CLR releases](https://github.com/marius-bughiu/dotnet/releases) · [Track this component’s advisories](https://github.com/marius-bughiu/NuGet.Client/issues?q=is%3Aissue+label%3Anet8-servicing) · [Build this component](https://github.com/marius-bughiu/NuGet.Client/blob/net8-servicing/.github/fork-release/build.md)
+[Download Forever CLR releases](https://github.com/marius-bughiu/dotnet/releases) · [Track this component’s advisories](https://github.com/marius-bughiu/NuGet.Client/issues?q=is%3Aissue+label%3Anet8-servicing) · [Build this component](https://github.com/marius-bughiu/NuGet.Client/blob/release/8.0/.github/fork-release/build.md)
 
 ---
 
