@@ -76,13 +76,18 @@ namespace NuGet.Protocol
             _sourceUri = sourceUri ?? throw new ArgumentNullException(nameof(sourceUri));
         }
 
+        internal bool IsUriInScope(Uri uri)
+        {
+            return _sourceUri == null ||
+                Uri.Compare(_sourceUri, uri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+
         /// <summary>
         /// Used by the HttpClientHandler to retrieve the current credentials.
         /// </summary>
         NetworkCredential ICredentials.GetCredential(Uri uri, string authType)
         {
-            if (_sourceUri != null &&
-                Uri.Compare(_sourceUri, uri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) != 0)
+            if (!IsUriInScope(uri))
             {
                 return null;
             }

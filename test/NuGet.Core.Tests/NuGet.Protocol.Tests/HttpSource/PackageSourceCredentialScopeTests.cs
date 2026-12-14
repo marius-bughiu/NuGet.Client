@@ -4,6 +4,8 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Threading.Tasks;
+using Moq;
 using NuGet.Configuration;
 using Xunit;
 
@@ -11,6 +13,27 @@ namespace NuGet.Protocol.Tests
 {
     public class PackageSourceCredentialScopeTests
     {
+        [Fact]
+        public async Task OutOfScopeChallengeDoesNotPromptTheSourceCredentialProvider()
+        {
+            var source = new PackageSource("https://catalog.example/index.json");
+            var provider = new Mock<ICredentialService>(MockBehavior.Strict);
+            provider.SetupGet(service => service.HandlesDefaultCredentials).Returns(true);
+            using var transport = new HttpClientHandler();
+            using var resource = new HttpRequestMessage(HttpMethod.Get, "https://mirror.example/catalog");
+            using var handler = new HttpSourceAuthenticationHandler(source, transport, provider.Object)
+            {
+                InnerHandler = new LambdaMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    RequestMessage = resource
+                })
+            };
+            using var client = new HttpClient(handler);
+            using var response = await client.GetAsync(source.SourceUri);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
         [Theory]
         [InlineData("https://CATALOG.example:443/packages", true)]
         [InlineData("https://mirror.example/packages", false)]

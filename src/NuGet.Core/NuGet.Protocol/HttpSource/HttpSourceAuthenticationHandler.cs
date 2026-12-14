@@ -102,6 +102,12 @@ namespace NuGet.Protocol
                 if (response.StatusCode == HttpStatusCode.Unauthorized ||
                     (configuration.PromptOn403 && response.StatusCode == HttpStatusCode.Forbidden))
                 {
+                    // Credentials acquired for this source cannot satisfy another origin's challenge.
+                    if (response.RequestMessage?.RequestUri is Uri responseUri && !_credentials.IsUriInScope(responseUri))
+                    {
+                        return response;
+                    }
+
                     List<Stopwatch> stopwatches = null;
 
 #if NET5_0_OR_GREATER
