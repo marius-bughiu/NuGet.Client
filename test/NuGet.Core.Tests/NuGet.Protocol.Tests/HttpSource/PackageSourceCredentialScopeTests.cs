@@ -15,7 +15,7 @@ namespace NuGet.Protocol.Tests
         [InlineData("https://CATALOG.example:443/packages", true)]
         [InlineData("https://mirror.example/packages", false)]
         [InlineData("https://catalog.example:444/packages", false)]
-        [InlineData("http://catalog.example/packages", false)]
+        [InlineData("http://catalog.example:443/packages", false)]
         public void HandlerScopesCredentialLookupToSourceOrigin(string location, bool inScope)
         {
             var source = new PackageSource("https://catalog.example/index.json");
