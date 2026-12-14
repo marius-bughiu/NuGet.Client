@@ -54,16 +54,27 @@ try {
     # The labels shipped in the package and EXE may advance independently of AssemblyVersion.
     $buildArgs += @("/p:Version=$packageVersion", "/p:PackageVersion=$packageVersion",
         "/p:InformationalVersion=$packageVersion", '/p:IncludeSourceRevisionInInformationalVersion=false')
-    # ILMergeNuGetExe runs after Build and makes the distributable single-file client.
-    Invoke-Project $cli @('/restore', '/t:Build')
+    # Build modules with their original strong-name identities. Only the standalone
+    # merge uses upstream's empty MS_PFX_PATH to produce a runnable unsigned EXE.
+    Invoke-Project $cli @('/restore', '/t:Build', '/p:SkipILMergeOfNuGetExe=true')
+    Invoke-Project $cli @('/t:ILMergeNuGetExe', '/p:MS_PFX_PATH=')
     $exe = Join-Path $buildDir.FullName 'VS15/NuGet.exe'
+    if ([Reflection.AssemblyName]::GetAssemblyName($exe).GetPublicKeyToken().Length -ne 0) {
+        throw 'Expected the merged NuGet.exe to have no strong-name token.'
+    }
     $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
     if ($productVersion -cne $packageVersion) {
         throw "Expected NuGet.exe product version $packageVersion, found '$productVersion'."
     }
-    & $exe help | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'The built NuGet.exe failed its help smoke test.' }
-    Copy-Item -LiteralPath $exe -Destination $files.FullName
+    $stagedExe = Join-Path $files.FullName 'NuGet.exe'
+    Copy-Item -LiteralPath $exe -Destination $stagedExe
+    Push-Location $files.FullName
+    try {
+        & $stagedExe help | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'The standalone NuGet.exe failed its help smoke test.' }
+    } finally {
+        Pop-Location
+    }
 
     $corePackages = @(
         'NuGet.Build.Tasks', 'NuGet.Commands', 'NuGet.Common', 'NuGet.Configuration',
@@ -72,14 +83,31 @@ try {
         'NuGet.Packaging.Core', 'NuGet.ProjectModel', 'NuGet.Protocol', 'NuGet.Resolver',
         'NuGet.Versioning'
     )
-    $projects = @($cli) + @($corePackages | ForEach-Object { "src/NuGet.Core/$_/$_.csproj" })
-    foreach ($project in $projects) {
+    $packArgs = @('/restore', '/t:Pack', "/p:PackageOutputPath=$($packages.FullName)", '/p:IncludeSymbols=false')
+    Invoke-Project $cli ($packArgs + '/p:SkipILMergeOfNuGetExe=true')
+    foreach ($id in $corePackages) {
         # Pack rebuilds the project's declared target frameworks, including its project references.
-        Invoke-Project $project @('/restore', '/t:Pack', "/p:PackageOutputPath=$($packages.FullName)", '/p:IncludeSymbols=false')
+        Invoke-Project "src/NuGet.Core/$id/$id.csproj" $packArgs
     }
     foreach ($id in (@('NuGet.CommandLine') + $corePackages)) {
         $archive = Join-Path $packages.FullName "$id.$packageVersion.nupkg"
         if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) { throw "Missing $archive" }
+    }
+    $cliPackage = [IO.Compression.ZipFile]::OpenRead((Join-Path $packages.FullName "NuGet.CommandLine.$packageVersion.nupkg"))
+    try {
+        $entry = $cliPackage.GetEntry('tools/NuGet.exe')
+        if (-not $entry) { throw 'The CLI package is missing tools/NuGet.exe.' }
+        $stream = $entry.Open()
+        try {
+            $packagedHash = (Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash
+        } finally {
+            $stream.Dispose()
+        }
+        if ($packagedHash -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $stagedExe).Hash) {
+            throw 'The CLI package contains a different NuGet.exe from the smoke-tested executable.'
+        }
+    } finally {
+        $cliPackage.Dispose()
     }
 } finally {
     [IO.File]::WriteAllBytes($globalJson, $originalJson)
