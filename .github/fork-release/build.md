@@ -1,6 +1,6 @@
 # Building the NuGet client fork
 
-Run `build.ps1` with PowerShell 7.3 or later on a Windows x64 runner with Visual Studio 2022 MSBuild 17.8 or later, the .NET Framework 4.7.2 targeting pack, and a .NET 8 SDK. Checkout the source with its submodules. Restore uses the public feeds configured in `NuGet.Config`. Set `RELEASE_STAGE` to an empty, absolute directory.
+Run `build.ps1` with PowerShell 7.3 or later on a Windows x64 runner with Visual Studio 2022 MSBuild 17.8 or later, the .NET Framework 4.7.2 targeting pack, and a .NET 8 SDK. Checkout the source with its submodules. Restore uses the public feeds configured in `NuGet.Config`. Set `RELEASE_STAGE` to an empty, absolute directory. Use a dedicated checkout for the release build. The script temporarily selects the newest installed stable .NET 8 SDK using `global.json`, preserves the project's MSBuild SDK entries, and restores the original file when the build exits.
 
 The script builds the Windows CLI through the upstream project’s ILMerge target. It checks the resulting executable’s product version and runs its help command. It stages `files/NuGet.exe`, the `NuGet.CommandLine` package, and the core client libraries used by restore, packaging, and package management. These include `NuGet.Protocol`, `NuGet.Packaging`, and their NuGet library dependencies. The release scope excludes the Visual Studio extension, SDK-wide integration, and Authenticode signing.
 
