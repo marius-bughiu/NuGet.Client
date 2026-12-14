@@ -5,7 +5,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace NuGet.Configuration
@@ -32,6 +32,12 @@ namespace NuGet.Configuration
             }
         }
 
+        [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "SearchForPattern returns normalized lowercase patterns.")]
+        private static string NormalizePattern(string value)
+        {
+            return value.ToLowerInvariant().Trim();
+        }
+
         private void Add(string packageSourceKey, string packagePattern)
         {
             SearchNode currentNode = _root;
@@ -48,7 +54,7 @@ namespace NuGet.Configuration
             }
 
             packageSourceKey = packageSourceKey.Trim();
-            packagePattern = packagePattern.ToLower(CultureInfo.CurrentCulture).Trim();
+            packagePattern = NormalizePattern(packagePattern);
 
             for (int i = 0; i < packagePattern.Length; i++)
             {
@@ -112,7 +118,7 @@ namespace NuGet.Configuration
                 throw new ArgumentException(Resources.Argument_Cannot_Be_Null_Empty_Or_WhiteSpaceOnly, nameof(term));
             }
 
-            term = term.ToLower(CultureInfo.CurrentCulture).Trim();
+            term = NormalizePattern(term);
 
             SearchNode currentNode = _root;
             SearchNode? longestMatchingPrefixNode = null;
@@ -156,7 +162,7 @@ namespace NuGet.Configuration
                 throw new ArgumentException(Resources.Argument_Cannot_Be_Null_Empty_Or_WhiteSpaceOnly, nameof(term));
             }
 
-            term = term.ToLower(CultureInfo.CurrentCulture).Trim();
+            term = NormalizePattern(term);
 
             StringBuilder sb = new StringBuilder();
             SearchNode currentNode = _root;
