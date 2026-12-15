@@ -17,9 +17,13 @@ namespace NuGet.Protocol.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public async Task TransportConsultsCredentialStoreOnlyForItsConfiguredSource(bool sameOrigin)
+        public async Task RedirectedTransportConsultsCredentialStoreOnlyForItsConfiguredSource(bool sameOrigin)
         {
             using var server = new MockServer();
+            server.Get.Add("/index", _ => new Action<HttpListenerResponse>(response =>
+            {
+                response.Redirect("/resource");
+            }));
             server.Get.Add("/resource", _ => new Action<HttpListenerResponse>(response =>
             {
                 response.StatusCode = (int)HttpStatusCode.Unauthorized;
@@ -34,7 +38,9 @@ namespace NuGet.Protocol.Tests
             var store = new Mock<ICredentials>();
             Assert.IsType<HttpSourceCredentials>(transport.Credentials).Credentials = store.Object;
             using var client = new HttpClient(handler);
-            using var result = await client.GetAsync(resource);
+            using var result = await client.GetAsync(new Uri(new Uri(server.Uri), "index"));
+
+            Assert.Equal(resource, result.RequestMessage.RequestUri);
 
             Assert.Equal(HttpStatusCode.Unauthorized, result.StatusCode);
             store.Verify(s => s.GetCredential(resource, It.IsAny<string>()),
