@@ -26,6 +26,31 @@ namespace NuGet.Protocol.Tests
         };
 
         [Theory]
+        [InlineData("https://192.0.2.1", "https://192.0.2.1:443", true)]
+        [InlineData("https://192.0.2.1:443", "https://192.0.2.1", true)]
+        [InlineData("https://192.0.2.1:8443", "https://192.0.2.1:8443", true)]
+        [InlineData("https://192.0.2.1", "https://192.0.2.2", false)]
+        [InlineData("https://192.0.2.1", "http://192.0.2.1:443", false)]
+        [InlineData("https://192.0.2.1", "https://192.0.2.1:8443", false)]
+        [InlineData("https://192.0.2.1:8443", "https://192.0.2.1", false)]
+        [InlineData("https://[2001:db8::1]", "https://[2001:db8::1]:443", true)]
+        [InlineData("https://[2001:db8::1]:443", "https://[2001:db8::1]", true)]
+        [InlineData("https://[2001:db8::1]:8443", "https://[2001:db8::1]:8443", true)]
+        [InlineData("https://[2001:db8::1]", "https://[2001:db8::2]", false)]
+        [InlineData("https://[2001:db8::1]", "http://[2001:db8::1]:443", false)]
+        [InlineData("https://[2001:db8::1]", "https://[2001:db8::1]:8443", false)]
+        [InlineData("https://[2001:db8::1]:8443", "https://[2001:db8::1]", false)]
+        public void IpLookupRequiresSameAddressSchemeAndEffectivePort(string configuredOrigin, string targetOrigin, bool inScope)
+        {
+            var store = new Mock<ICredentials>();
+            var cache = new HttpSourceCredentials(new Uri(configuredOrigin + "/index.json"), store.Object);
+            var target = new Uri(targetOrigin + "/packages");
+
+            Assert.Null(((ICredentials)cache).GetCredential(target, "Basic"));
+            store.Verify(s => s.GetCredential(target, "Basic"), inScope ? Times.Once() : Times.Never());
+        }
+
+        [Theory]
         [InlineData("http://[fe80::a%3]/", true, false)]
         [InlineData("https://[2001:db8::1]/", true, false)]
         [InlineData("http://catalog.example/", true, true)]
