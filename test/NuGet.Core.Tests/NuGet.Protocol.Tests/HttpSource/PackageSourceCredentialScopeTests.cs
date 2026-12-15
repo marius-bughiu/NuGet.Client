@@ -25,6 +25,32 @@ namespace NuGet.Protocol.Tests
             { "https://catalog.xn--a.example", "https://catalog.xn--a.example", false },
         };
 
+        [Fact]
+        public async Task ProviderUsesSourcePathCapturedByConstructor()
+        {
+            var source = new PackageSource("https://catalog.example/first/index.json");
+            var original = source.SourceUri;
+            var provider = new Mock<ICredentialService>(MockBehavior.Strict);
+            provider.SetupGet(service => service.HandlesDefaultCredentials).Returns(true);
+            provider.Setup(service => service.GetCredentialsAsync(original, It.IsAny<IWebProxy>(),
+                CredentialRequestType.Unauthorized, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((ICredentials)null);
+            using var transport = new HttpClientHandler();
+            using var handler = new HttpSourceAuthenticationHandler(source, transport, provider.Object)
+            {
+                InnerHandler = new LambdaMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized))
+            };
+            using var client = new HttpClient(handler);
+            source.Source = "https://catalog.example/second/index.json";
+
+            using var response = await client.GetAsync(original);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            provider.Verify(service => service.GetCredentialsAsync(original, It.IsAny<IWebProxy>(),
+                CredentialRequestType.Unauthorized, It.Is<string>(message => message.Contains(original.OriginalString)),
+                It.IsAny<CancellationToken>()), Times.Once());
+        }
+
         [Theory]
         [MemberData(nameof(InternationalDnsOrigins))]
         public void DnsLookupUsesCanonicalHost(string configuredOrigin, string targetOrigin, bool inScope)
