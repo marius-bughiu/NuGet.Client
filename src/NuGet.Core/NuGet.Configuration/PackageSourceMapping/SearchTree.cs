@@ -6,7 +6,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 
 namespace NuGet.Configuration
 {
@@ -91,7 +90,14 @@ namespace NuGet.Configuration
         /// <returns>Found <see cref="PackageSourceMapping.Patterns"/> which satisfies the <paramref name="term"/>, or `null`.</returns>
         public string? SearchForPattern(string term)
         {
-            return SearchPatternByTerm(term);
+            string normalizedTerm = NormalizeSearchTerm(term);
+            SearchNode? match = FindMatch(normalizedTerm, out int matchLength);
+            if (match == null)
+            {
+                return null;
+            }
+
+            return match.IsGlobbing ? normalizedTerm.Substring(0, matchLength) + "*" : normalizedTerm;
         }
 
         /// <summary>
@@ -102,7 +108,7 @@ namespace NuGet.Configuration
         /// <exception cref="ArgumentException"> if <paramref name="term"/> is null, empty, or whitespace only.</exception>
         public IReadOnlyList<string> GetConfiguredPackageSources(string term)
         {
-            SearchNode? searchNodeResult = SearchNodeByTerm(term);
+            SearchNode? searchNodeResult = FindMatch(NormalizeSearchTerm(term), out _);
             if (searchNodeResult is null || searchNodeResult.PackageSources is null)
             {
                 return Array.Empty<string>();
@@ -111,15 +117,19 @@ namespace NuGet.Configuration
             return searchNodeResult.PackageSources;
         }
 
-        private SearchNode? SearchNodeByTerm(string term)
+        private static string NormalizeSearchTerm(string term)
         {
             if (string.IsNullOrWhiteSpace(term))
             {
                 throw new ArgumentException(Resources.Argument_Cannot_Be_Null_Empty_Or_WhiteSpaceOnly, nameof(term));
             }
 
-            term = NormalizePattern(term);
+            return NormalizePattern(term);
+        }
 
+        private SearchNode? FindMatch(string term, out int matchLength)
+        {
+            matchLength = 0;
             SearchNode currentNode = _root;
             SearchNode? longestMatchingPrefixNode = null;
 
@@ -143,60 +153,18 @@ namespace NuGet.Configuration
 
                 if (currentNode.IsGlobbing)
                 {
+                    matchLength = i + 1;
                     longestMatchingPrefixNode = currentNode;
                 }
             }
 
             if (i == term.Length && currentNode.PackageSources != null)
             {
+                matchLength = i;
                 return currentNode;
             }
 
             return longestMatchingPrefixNode;
-        }
-
-        private string? SearchPatternByTerm(string term)
-        {
-            if (string.IsNullOrWhiteSpace(term))
-            {
-                throw new ArgumentException(Resources.Argument_Cannot_Be_Null_Empty_Or_WhiteSpaceOnly, nameof(term));
-            }
-
-            term = NormalizePattern(term);
-
-            StringBuilder sb = new StringBuilder();
-            SearchNode currentNode = _root;
-
-            if (currentNode.IsGlobbing)
-            {
-                return "*";
-            }
-
-            int i = 0;
-
-            for (; i < term.Length; i++)
-            {
-                char c = term[i];
-
-                if (!currentNode.Children.ContainsKey(c))
-                {
-                    if (!currentNode.IsGlobbing)
-                    {
-                        return null;
-                    }
-                    break;
-                }
-
-                currentNode = currentNode.Children[c];
-
-                sb.Append(c);
-            }
-            if (currentNode.IsGlobbing)
-            {
-                sb.Append('*');
-            }
-
-            return sb.ToString();
         }
     }
 }

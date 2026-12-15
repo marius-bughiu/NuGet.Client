@@ -21,12 +21,14 @@ namespace NuGet.Configuration.Test
                 var mapping = new PackageSourceMapping(new Dictionary<string, IReadOnlyList<string>>
                 {
                     ["general"] = new[] { "*" },
+                    ["specialized"] = new[] { "ImageKit.Tooling.*" },
                     ["catalog"] = new[] { pattern }
                 });
 
                 Assert.Equal("catalog", Assert.Single(mapping.GetConfiguredPackageSources(id)));
                 Assert.Equal(expectedPattern, mapping.SearchForPattern(id));
                 Assert.Equal("general", Assert.Single(mapping.GetConfiguredPackageSources("Unrelated.Tools")));
+                Assert.Equal("*", mapping.SearchForPattern("Unrelated.Tools"));
             }
             finally
             {
