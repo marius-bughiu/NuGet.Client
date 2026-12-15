@@ -1,0 +1,67 @@
+name: Test NuGet mapping on .NET 8
+on:
+  pull_request:
+    branches: [release/8.0]
+    paths: &inputs
+      - src/NuGet.Core/NuGet.Configuration/**
+      - test/NuGet.Core.Tests/NuGet.Configuration.Test/**
+      - .github/workflows/test-nuget-mapping.yml
+      - .github/tests/mapping-sdk.py
+      - NuGet.Config
+      - Directory.Build.*
+      - Directory.Packages.props
+      - build/**
+      - global.json
+  push:
+    branches: [release/8.0]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.134
+      - name: Build the fork's test project and run its mapping regressions
+        shell: bash
+        env:
+          TEST_FILTER: FullyQualifiedName~PackageSourceMappingCultureTests|FullyQualifiedName~SearchTreeTest
+        run: |
+          set -euo pipefail
+          # Pin the ambient SDK for this checkout, keeping the repository's MSBuild SDK declaration.
+          sed -i '/"allowPrerelease": true/i\    "version": "8.0.134",' global.json
+          test "$(dotnet --version)" = 8.0.134
+          project=test/NuGet.Core.Tests/NuGet.Configuration.Test
+          dotnet build "$project/NuGet.Configuration.Test.csproj" -p:NETCoreTargetFramework=net8.0 -p:BuildNumber=3
+          dotnet vstest "$project/bin/Debug/net8.0/NuGet.Configuration.Test.dll" \
+            "--TestCaseFilter:$TEST_FILTER" "--ResultsDirectory:$RUNNER_TEMP/nuget-regression" \
+            '--Logger:trx;LogFileName=results.trx'
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "nuget-regression/results.trx"
+          results = ET.parse(path).findall(".//{*}UnitTestResult")
+          focused = [r for r in results if "PackageSourceMappingCultureTests." in r.get("testName", "")]
+          shared = [r for r in focused if "RetainsEverySourceForWinningPattern" in r.get("testName", "")]
+          if len(shared) != 4 or len(focused) < 8 or any(r.get("outcome") != "Passed" for r in results):
+              raise SystemExit("Required mapping regressions did not all pass")
+          print(f"{len(focused)} focused cases passed; {len(results)} cases passed in total.")
+          PYTHON
+
+      - name: Restore from local feeds with the fork's configuration assembly in a private SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(dirname "$(readlink -f "$(command -v dotnet)")")"
+          python3 .github/tests/mapping-sdk.py "$root" "$(dotnet --version)" \
+            test/NuGet.Core.Tests/NuGet.Configuration.Test/bin/Debug/net8.0/NuGet.Configuration.dll
