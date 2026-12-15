@@ -25,6 +25,25 @@ namespace NuGet.Protocol.Tests
             { "https://catalog.xn--a.example", "https://catalog.xn--a.example", false },
         };
 
+        [Theory]
+        [InlineData("http://[fe80::a%3]/", true, false)]
+        [InlineData("https://[2001:db8::1]/", true, false)]
+        [InlineData("http://catalog.example/", true, true)]
+        [InlineData("https://192.0.2.1/", true, true)]
+        [InlineData("https://catalog.example/", false, false)]
+        public void TransportPreauthenticationRespectsSourceHostType(string source, bool configured, bool expected)
+        {
+            var proxy = new Mock<IWebProxy>(MockBehavior.Strict);
+            var service = new Mock<ICredentialService>(MockBehavior.Strict);
+            service.SetupGet(s => s.HandlesDefaultCredentials).Returns(true);
+            using var transport = new HttpClientHandler { Proxy = proxy.Object, UseProxy = true, PreAuthenticate = configured };
+            using var handler = new HttpSourceAuthenticationHandler(new PackageSource(source), transport, service.Object);
+
+            Assert.Equal(expected, transport.PreAuthenticate);
+            Assert.Null(Assert.IsType<HttpSourceCredentials>(transport.Credentials).Credentials);
+            proxy.VerifyNoOtherCalls();
+        }
+
         [Fact]
         public async Task ProviderUsesSourcePathCapturedByConstructor()
         {

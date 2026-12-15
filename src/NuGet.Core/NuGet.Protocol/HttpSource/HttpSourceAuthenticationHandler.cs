@@ -64,6 +64,13 @@ namespace NuGet.Protocol
                 _credentials.Credentials = configuredCredentials.ToICredentials();
             }
 
+            // The transport's preauthentication cache omits the IPv6 zone from its key.
+            // Have IPv6 requests consult the source-scoped credentials on each challenge.
+            if (_sourceUri.HostNameType == UriHostNameType.IPv6)
+            {
+                _clientHandler.PreAuthenticate = false;
+            }
+
             _clientHandler.Credentials = _credentials;
             // Always take the credentials from the helper.
             _clientHandler.UseDefaultCredentials = false;
