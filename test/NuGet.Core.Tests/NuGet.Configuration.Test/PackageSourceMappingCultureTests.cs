@@ -10,6 +10,32 @@ namespace NuGet.Configuration.Test
     public class PackageSourceMappingCultureTests
     {
         [Theory]
+        [InlineData("ImageKit", "imagekit", "exact")]
+        [InlineData("ImageKit.Tools", "imagekit*", "prefix")]
+        [InlineData("ImageKit.Tools.UI", "imagekit.tools.*", "longest")]
+        [InlineData("Other", "*", "general")]
+        public void RetainsEverySourceForWinningPattern(string id, string pattern, string winner)
+        {
+            var mapping = new PackageSourceMapping(new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["general1"] = new[] { "*" },
+                ["exact1"] = new[] { "ImageKit" },
+                ["prefix1"] = new[] { "ImageKit*" },
+                ["longest1"] = new[] { "ImageKit.Tools.*" },
+                ["longest2"] = new[] { "imagekit.tools.*" },
+                ["prefix2"] = new[] { "imagekit*" },
+                ["exact2"] = new[] { "imagekit" },
+                ["general2"] = new[] { "*" },
+            });
+
+            var selected = mapping.GetConfiguredPackageSources(id);
+            Assert.Equal(2, selected.Count);
+            Assert.Contains(winner + "1", selected);
+            Assert.Contains(winner + "2", selected);
+            Assert.Equal(pattern, mapping.SearchForPattern(id));
+        }
+
+        [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public void ExactIdAndPrefixWithTheSameStemSelectIndependentSources(bool exactFirst)
