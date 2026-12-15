@@ -1,5 +1,10 @@
 name: Build fork artifacts
 on:
+  pull_request:
+    branches: [release/8.0]
+    paths:
+      - .github/fork-release/**
+      - .github/workflows/fork-build.yml
   workflow_dispatch:
     inputs:
       operation:
@@ -17,9 +22,16 @@ jobs:
         env:
           BRANCH: release/8.0
           REPOSITORY: marius-bughiu/NuGet.Client
+          PR_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE: ${{ github.base_ref }}
         run: |
           test "$GITHUB_REPOSITORY" = "$REPOSITORY"
-          test "$GITHUB_REF" = "refs/heads/$BRANCH"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$PR_REPOSITORY" = "$REPOSITORY"
+            test "$PR_BASE" = "$BRANCH"
+          else
+            test "$GITHUB_REF" = "refs/heads/$BRANCH"
+          fi
       - name: Check out component build scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,7 +70,7 @@ jobs:
           FORK_VALIDATION_SDK_MAJOR: '8'
         run: python3 tooling/.github/fork-release/test_packages.py
   build:
-    if: inputs.operation == 'build'
+    if: inputs.operation == 'build' || github.event_name == 'pull_request'
     needs: verify
     runs-on: windows-2022
     timeout-minutes: 360
@@ -78,8 +90,12 @@ jobs:
         run: |
           $stage = Join-Path $env:RUNNER_TEMP ("fork-release-" + [Guid]::NewGuid().ToString())
           New-Item -ItemType Directory -Path $stage | Out-Null
+          $sdkStage = Join-Path $env:RUNNER_TEMP ("fork-sdk-input-" + [Guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Path $sdkStage | Out-Null
           "RELEASE_STAGE=$stage" >> $env:GITHUB_ENV
+          "RELEASE_SDK_STAGE=$sdkStage" >> $env:GITHUB_ENV
           "path=$stage" >> $env:GITHUB_OUTPUT
+          "sdk-path=$sdkStage" >> $env:GITHUB_OUTPUT
       - name: Select Visual Studio 2022 MSBuild
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
         with:
@@ -96,6 +112,46 @@ jobs:
         with:
           name: release-input-${{ github.run_attempt }}
           path: ${{ steps.stage.outputs.path }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Save pinned original-ID packages for SDK assembly
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-nuget-input-${{ github.run_attempt }}
+          path: ${{ steps.stage.outputs.sdk-path }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  preview:
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marius-bughiu/dotnet
+          ref: 957d5ca7949d65dda7d53a23f25950eb3e16905d
+          path: tooling
+          sparse-checkout: .github/fork-release
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-input-${{ github.run_attempt }}
+          path: stage
+      - name: Verify the staged CLI and both NuGet package identities
+        env:
+          FORK_PREFIX: ${{ vars.NUGET_PREFIX }}
+        run: |
+          test "$FORK_PREFIX" = Forever
+          python3 tooling/.github/fork-release/packages.py stage prepared "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+            --prefix "$FORK_PREFIX" --train-version 10.0.16
+          sha256sum prepared/inventory.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prepared-release-${{ github.run_attempt }}
+          path: prepared/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

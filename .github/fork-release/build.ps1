@@ -93,6 +93,47 @@ try {
         $archive = Join-Path $packages.FullName "$id.$packageVersion.nupkg"
         if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) { throw "Missing $archive" }
     }
+
+    # The SDK consumes additional original-ID packages from the same compiled source.
+    # This separate artifact is an internal build input for the SDK and installer.
+    $sdkStage = $env:RELEASE_SDK_STAGE
+    if ($sdkStage) {
+        if (-not [IO.Path]::IsPathFullyQualified($sdkStage) -or
+            -not (Test-Path -LiteralPath $sdkStage -PathType Container) -or
+            (Get-ChildItem -LiteralPath $sdkStage -Force | Select-Object -First 1)) {
+            throw 'RELEASE_SDK_STAGE must name an empty, existing absolute directory.'
+        }
+        $sdkPackages = @(
+            'Microsoft.Build.NuGetSdkResolver', 'NuGet.Build.Tasks.Console',
+            'NuGet.Build.Tasks.Pack', 'NuGet.CommandLine.XPlat'
+        )
+        $sdkPackArgs = @('/restore', '/t:Pack', "/p:PackageOutputPath=$sdkStage", '/p:IncludeSymbols=false')
+        foreach ($id in $sdkPackages) {
+            Invoke-Project "src/NuGet.Core/$id/$id.csproj" $sdkPackArgs
+            $archive = Join-Path $sdkStage "$id.$packageVersion.nupkg"
+            if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) { throw "Missing SDK input $archive" }
+        }
+
+        foreach ($id in $corePackages) {
+            Copy-Item -LiteralPath (Join-Path $packages.FullName "$id.$packageVersion.nupkg") -Destination $sdkStage
+        }
+        $receipt = [ordered]@{
+            component = 'NuGet.Client'
+            commit = (& git rev-parse HEAD)
+            version = $packageVersion
+            packages = @(Get-ChildItem -LiteralPath $sdkStage -Filter '*.nupkg' | Sort-Object Name | ForEach-Object {
+                [ordered]@{
+                    file = $_.Name
+                    sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                }
+            })
+        }
+        if ($receipt.packages.Count -ne ($corePackages.Count + $sdkPackages.Count)) {
+            throw 'The SDK package artifact is incomplete.'
+        }
+        $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $sdkStage 'receipt.json') -Encoding utf8NoBOM
+    }
+
     $cliPackage = [IO.Compression.ZipFile]::OpenRead((Join-Path $packages.FullName "NuGet.CommandLine.$packageVersion.nupkg"))
     try {
         $entry = $cliPackage.GetEntry('tools/NuGet.exe')
