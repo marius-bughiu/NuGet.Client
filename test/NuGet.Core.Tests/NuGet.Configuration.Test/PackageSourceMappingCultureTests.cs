@@ -20,11 +20,13 @@ namespace NuGet.Configuration.Test
                 CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
                 var mapping = new PackageSourceMapping(new Dictionary<string, IReadOnlyList<string>>
                 {
+                    ["general"] = new[] { "*" },
                     ["catalog"] = new[] { pattern }
                 });
 
                 Assert.Equal("catalog", Assert.Single(mapping.GetConfiguredPackageSources(id)));
                 Assert.Equal(expectedPattern, mapping.SearchForPattern(id));
+                Assert.Equal("general", Assert.Single(mapping.GetConfiguredPackageSources("Unrelated.Tools")));
             }
             finally
             {
