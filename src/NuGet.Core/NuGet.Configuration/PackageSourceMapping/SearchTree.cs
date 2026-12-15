@@ -61,9 +61,10 @@ namespace NuGet.Configuration
 
                 if (c == '*')
                 {
-                    // break here since seeing * means end of expression.
-                    currentNode.IsGlobbing = true;
-                    break;
+                    // An exact ID and a prefix can share this node but select different sources.
+                    currentNode.PrefixSources ??= new List<string>();
+                    currentNode.PrefixSources.Add(packageSourceKey);
+                    return;
                 }
 
                 if (!currentNode.Children.ContainsKey(c))
@@ -91,13 +92,13 @@ namespace NuGet.Configuration
         public string? SearchForPattern(string term)
         {
             string normalizedTerm = NormalizeSearchTerm(term);
-            SearchNode? match = FindMatch(normalizedTerm, out int matchLength);
+            var match = FindMatch(normalizedTerm, out int? prefixLength);
             if (match == null)
             {
                 return null;
             }
 
-            return match.IsGlobbing ? normalizedTerm.Substring(0, matchLength) + "*" : normalizedTerm;
+            return prefixLength.HasValue ? normalizedTerm.Substring(0, prefixLength.Value) + "*" : normalizedTerm;
         }
 
         /// <summary>
@@ -108,13 +109,7 @@ namespace NuGet.Configuration
         /// <exception cref="ArgumentException"> if <paramref name="term"/> is null, empty, or whitespace only.</exception>
         public IReadOnlyList<string> GetConfiguredPackageSources(string term)
         {
-            SearchNode? searchNodeResult = FindMatch(NormalizeSearchTerm(term), out _);
-            if (searchNodeResult is null || searchNodeResult.PackageSources is null)
-            {
-                return Array.Empty<string>();
-            }
-
-            return searchNodeResult.PackageSources;
+            return FindMatch(NormalizeSearchTerm(term), out _) ?? Array.Empty<string>();
         }
 
         private static string NormalizeSearchTerm(string term)
@@ -127,44 +122,34 @@ namespace NuGet.Configuration
             return NormalizePattern(term);
         }
 
-        private SearchNode? FindMatch(string term, out int matchLength)
+        private IReadOnlyList<string>? FindMatch(string term, out int? prefixLength)
         {
-            matchLength = 0;
             SearchNode currentNode = _root;
-            SearchNode? longestMatchingPrefixNode = null;
+            var prefixSources = _root.PrefixSources;
+            prefixLength = 0;
 
-            if (currentNode.IsGlobbing)
+            for (int i = 0; i < term.Length; i++)
             {
-                longestMatchingPrefixNode = currentNode;
-            }
-
-            int i = 0;
-
-            for (; i < term.Length; i++)
-            {
-                char c = term[i];
-
-                if (!currentNode.Children.ContainsKey(c))
+                if (!currentNode.Children.TryGetValue(term[i], out var child))
                 {
-                    break;
+                    return prefixSources;
                 }
 
-                currentNode = currentNode.Children[c];
-
-                if (currentNode.IsGlobbing)
+                currentNode = child;
+                if (currentNode.PrefixSources != null)
                 {
-                    matchLength = i + 1;
-                    longestMatchingPrefixNode = currentNode;
+                    prefixSources = currentNode.PrefixSources;
+                    prefixLength = i + 1;
                 }
             }
 
-            if (i == term.Length && currentNode.PackageSources != null)
+            if (currentNode.PackageSources != null)
             {
-                matchLength = i;
-                return currentNode;
+                prefixLength = null;
+                return currentNode.PackageSources;
             }
 
-            return longestMatchingPrefixNode;
+            return prefixSources;
         }
     }
 }
