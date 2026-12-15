@@ -22,7 +22,7 @@ namespace NuGet.Protocol.Tests
             using var server = new MockServer();
             server.Get.Add("/index", _ => new Action<HttpListenerResponse>(response =>
             {
-                response.Redirect("/resource");
+                response.Redirect("resource");
             }));
             server.Get.Add("/resource", _ => new Action<HttpListenerResponse>(response =>
             {
@@ -41,7 +41,6 @@ namespace NuGet.Protocol.Tests
             using var result = await client.GetAsync(new Uri(new Uri(server.Uri), "index"));
 
             Assert.Equal(resource, result.RequestMessage.RequestUri);
-
             Assert.Equal(HttpStatusCode.Unauthorized, result.StatusCode);
             store.Verify(s => s.GetCredential(resource, It.IsAny<string>()),
                 sameOrigin ? Times.AtLeastOnce() : Times.Never());
