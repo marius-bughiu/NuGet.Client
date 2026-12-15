@@ -105,7 +105,7 @@ try {
         }
         $sdkPackages = @(
             'Microsoft.Build.NuGetSdkResolver', 'NuGet.Build.Tasks.Console',
-            'NuGet.Build.Tasks.Pack', 'NuGet.CommandLine.XPlat', 'NuGet.Localization'
+            'NuGet.Build.Tasks.Pack', 'NuGet.CommandLine.XPlat'
         )
         $sdkPackArgs = @('/restore', '/t:Pack', "/p:PackageOutputPath=$sdkStage", '/p:IncludeSymbols=false')
         foreach ($id in $sdkPackages) {
