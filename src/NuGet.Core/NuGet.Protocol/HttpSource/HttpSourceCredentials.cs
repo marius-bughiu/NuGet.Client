@@ -78,8 +78,20 @@ namespace NuGet.Protocol
 
         internal bool IsUriInScope(Uri uri)
         {
-            return _sourceUri == null ||
-                Uri.Compare(_sourceUri, uri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+            if (_sourceUri == null)
+            {
+                return true;
+            }
+
+            if (Uri.Compare(_sourceUri, uri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) != 0)
+            {
+                return false;
+            }
+
+            // SchemeAndServer omits the IPv6 zone. IdnHost retains it, including
+            // case-sensitive interface names, while normalizing the address itself.
+            return _sourceUri.HostNameType != UriHostNameType.IPv6 ||
+                string.Equals(_sourceUri.IdnHost, uri.IdnHost, StringComparison.Ordinal);
         }
 
         /// <summary>

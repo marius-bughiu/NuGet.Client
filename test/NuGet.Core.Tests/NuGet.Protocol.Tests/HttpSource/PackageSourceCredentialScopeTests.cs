@@ -16,6 +16,25 @@ namespace NuGet.Protocol.Tests
     public class PackageSourceCredentialScopeTests
     {
         [Theory]
+        [InlineData("https://[fe80::a%3]/resource", true)]
+        [InlineData("https://[fe80::a%4]/resource", false)]
+        [InlineData("https://[fe80::a]/resource", false)]
+        public void IPv6LookupPreservesSourceZone(string location, bool inScope)
+        {
+            // Use URI values only. No connection or real credentials are needed.
+            var source = new PackageSource("https://[fe80::a%3]/index.json");
+            using var transport = new HttpClientHandler();
+            using var handler = new HttpSourceAuthenticationHandler(source, transport, credentialService: null);
+            var cache = Assert.IsType<HttpSourceCredentials>(transport.Credentials);
+            var store = new Mock<ICredentials>();
+            cache.Credentials = store.Object;
+
+            Assert.Null(((ICredentials)cache).GetCredential(new Uri(location), "Basic"));
+            store.Verify(s => s.GetCredential(It.IsAny<Uri>(), It.IsAny<string>()),
+                inScope ? Times.Once() : Times.Never());
+        }
+
+        [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public async Task RedirectedTransportConsultsCredentialStoreOnlyForItsConfiguredSource(bool sameOrigin)
