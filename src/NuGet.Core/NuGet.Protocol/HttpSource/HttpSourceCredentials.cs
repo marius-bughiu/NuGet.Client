@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Globalization;
 using System.Net;
 
 namespace NuGet.Protocol
@@ -81,6 +82,48 @@ namespace NuGet.Protocol
             if (_sourceUri == null)
             {
                 return true;
+            }
+
+            if (uri == null || !uri.IsAbsoluteUri || !_sourceUri.IsAbsoluteUri ||
+                uri.HostNameType != _sourceUri.HostNameType)
+            {
+                return false;
+            }
+
+            if (_sourceUri.HostNameType == UriHostNameType.Dns)
+            {
+                if (_sourceUri.Port != uri.Port ||
+                    !string.Equals(_sourceUri.Scheme, uri.Scheme, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    string host = _sourceUri.IdnHost;
+                    if (!string.Equals(host, uri.IdnHost, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+
+                    // Uri.IdnHost passes ASCII labels through. Validate an encoded IDN
+                    // before accepting it, even when both inputs have the same spelling.
+                    if (host.StartsWith("xn--", StringComparison.OrdinalIgnoreCase) ||
+                        host.IndexOf(".xn--", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _ = new IdnMapping().GetUnicode(host);
+                    }
+
+                    return true;
+                }
+                catch (UriFormatException)
+                {
+                    return false;
+                }
+                catch (ArgumentException)
+                {
+                    return false;
+                }
             }
 
             if (Uri.Compare(_sourceUri, uri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) != 0)

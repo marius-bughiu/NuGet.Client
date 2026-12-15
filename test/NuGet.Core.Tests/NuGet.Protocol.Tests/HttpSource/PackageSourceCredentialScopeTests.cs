@@ -15,6 +15,70 @@ namespace NuGet.Protocol.Tests
 {
     public class PackageSourceCredentialScopeTests
     {
+        public static TheoryData<string, string, bool> InternationalDnsOrigins => new TheoryData<string, string, bool>
+        {
+            { "https://bücher.example", "https://XN--BCHER-KVA.example:443", true },
+            { "https://xn--bcher-kva.example", "https://bücher.example", true },
+            { "https://bücher.example", "https://bucher.example", false },
+            { "https://bücher.example", "https://xn--bcher-kva.example:444", false },
+            { "https://bücher.example", "http://xn--bcher-kva.example:443", false },
+            { "https://catalog.xn--a.example", "https://catalog.xn--a.example", false },
+        };
+
+        [Theory]
+        [MemberData(nameof(InternationalDnsOrigins))]
+        public void DnsLookupUsesCanonicalHost(string configuredOrigin, string targetOrigin, bool inScope)
+        {
+            var store = new Mock<ICredentials>();
+            var cache = new HttpSourceCredentials(new Uri(configuredOrigin), store.Object);
+            var target = new Uri(targetOrigin + "/packages");
+
+            Assert.Null(((ICredentials)cache).GetCredential(target, "Basic"));
+            store.Verify(s => s.GetCredential(target, "Basic"), inScope ? Times.Once() : Times.Never());
+        }
+
+        [Theory]
+        [MemberData(nameof(InternationalDnsOrigins))]
+        public async Task DnsChallengeUsesCanonicalHost(string configuredOrigin, string targetOrigin, bool inScope)
+        {
+            var source = new PackageSource(configuredOrigin + "/index.json");
+            var provider = new Mock<ICredentialService>(MockBehavior.Strict);
+            provider.SetupGet(service => service.HandlesDefaultCredentials).Returns(true);
+            provider.Setup(service => service.GetCredentialsAsync(source.SourceUri, It.IsAny<IWebProxy>(),
+                CredentialRequestType.Unauthorized, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((ICredentials)null);
+            using var transport = new HttpClientHandler();
+            using var resource = new HttpRequestMessage(HttpMethod.Get, targetOrigin + "/packages");
+            using var handler = new HttpSourceAuthenticationHandler(source, transport, provider.Object)
+            {
+                InnerHandler = new LambdaMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    RequestMessage = resource
+                })
+            };
+            using var client = new HttpClient(handler);
+
+            using var response = await client.GetAsync(source.SourceUri);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            provider.Verify(service => service.GetCredentialsAsync(source.SourceUri, It.IsAny<IWebProxy>(),
+                CredentialRequestType.Unauthorized, It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                inScope ? Times.Once() : Times.Never());
+        }
+
+        [Theory]
+        [InlineData("zoneA", true)]
+        [InlineData("zonea", false)]
+        public void IPv6LookupPreservesInterfaceNameCase(string zone, bool inScope)
+        {
+            var store = new Mock<ICredentials>();
+            var cache = new HttpSourceCredentials(new Uri("https://[fe80::a%zoneA]/"), store.Object);
+            var target = new Uri($"https://[fe80::a%{zone}]/packages");
+
+            Assert.Null(((ICredentials)cache).GetCredential(target, "Basic"));
+            store.Verify(s => s.GetCredential(target, "Basic"), inScope ? Times.Once() : Times.Never());
+        }
+
         [Theory]
         [InlineData("https://[fe80::a%3]/resource", true)]
         [InlineData("https://[fe80::a%4]/resource", false)]
