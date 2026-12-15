@@ -163,7 +163,7 @@ namespace NuGet.Protocol.Tests
                 InnerHandler = GetLambdaMessageHandler(HttpStatusCode.Forbidden)
             };
 
-            var request = new HttpRequestMessage(HttpMethod.Get, "http://foo");
+            var request = new HttpRequestMessage(HttpMethod.Get, packageSource.SourceUri);
             request.SetConfiguration(new HttpRequestMessageConfiguration(promptOn403: false));
 
             // Act
@@ -692,7 +692,7 @@ namespace NuGet.Protocol.Tests
         {
             using (var client = new HttpClient(handler))
             {
-                return await client.SendAsync(request ?? new HttpRequestMessage(HttpMethod.Get, "http://foo"), cancellationToken);
+                return await client.SendAsync(request ?? new HttpRequestMessage(HttpMethod.Get, "http://package.source.test"), cancellationToken);
             }
         }
     }

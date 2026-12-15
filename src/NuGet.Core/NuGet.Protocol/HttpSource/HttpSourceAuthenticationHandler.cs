@@ -103,7 +103,9 @@ namespace NuGet.Protocol
                     (configuration.PromptOn403 && response.StatusCode == HttpStatusCode.Forbidden))
                 {
                     // Credentials acquired for this source cannot satisfy another origin's challenge.
-                    if (response.RequestMessage?.RequestUri is Uri responseUri && !_credentials.IsUriInScope(responseUri))
+                    // A custom transport may omit RequestMessage. In that case check the original target.
+                    Uri challengeUri = response.RequestMessage?.RequestUri ?? request.RequestUri;
+                    if (challengeUri == null || !challengeUri.IsAbsoluteUri || !_credentials.IsUriInScope(challengeUri))
                     {
                         return response;
                     }

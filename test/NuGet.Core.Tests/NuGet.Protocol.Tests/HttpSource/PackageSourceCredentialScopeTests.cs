@@ -66,8 +66,12 @@ namespace NuGet.Protocol.Tests
                 sameOrigin ? Times.AtLeastOnce() : Times.Never());
         }
 
-        [Fact]
-        public async Task OutOfScopeChallengeDoesNotPromptTheSourceCredentialProvider()
+        [Theory]
+        [InlineData(HttpStatusCode.Unauthorized, true)]
+        [InlineData(HttpStatusCode.Unauthorized, false)]
+        [InlineData(HttpStatusCode.Forbidden, true)]
+        [InlineData(HttpStatusCode.Forbidden, false)]
+        public async Task OutOfScopeChallengeDoesNotPromptTheSourceCredentialProvider(HttpStatusCode status, bool hasResponseRequest)
         {
             var source = new PackageSource("https://catalog.example/index.json");
             var provider = new Mock<ICredentialService>(MockBehavior.Strict);
@@ -76,15 +80,15 @@ namespace NuGet.Protocol.Tests
             using var resource = new HttpRequestMessage(HttpMethod.Get, "https://mirror.example/catalog");
             using var handler = new HttpSourceAuthenticationHandler(source, transport, provider.Object)
             {
-                InnerHandler = new LambdaMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                InnerHandler = new LambdaMessageHandler(_ => new HttpResponseMessage(status)
                 {
-                    RequestMessage = resource
+                    RequestMessage = hasResponseRequest ? resource : null
                 })
             };
             using var client = new HttpClient(handler);
-            using var response = await client.GetAsync(source.SourceUri);
+            using var response = await client.GetAsync(hasResponseRequest ? source.SourceUri : resource.RequestUri);
 
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal(status, response.StatusCode);
             provider.Verify(service => service.GetCredentialsAsync(
                 It.IsAny<Uri>(),
                 It.IsAny<IWebProxy>(),
