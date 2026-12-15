@@ -4,6 +4,7 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using Moq;
 using NuGet.Configuration;
@@ -65,6 +66,12 @@ namespace NuGet.Protocol.Tests
             using var response = await client.GetAsync(source.SourceUri);
 
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            provider.Verify(service => service.GetCredentialsAsync(
+                It.IsAny<Uri>(),
+                It.IsAny<IWebProxy>(),
+                It.IsAny<CredentialRequestType>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Never());
         }
 
         [Theory]
