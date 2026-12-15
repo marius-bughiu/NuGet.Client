@@ -7,12 +7,40 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using Moq;
 using NuGet.Configuration;
+using Test.Utility;
 using Xunit;
 
 namespace NuGet.Protocol.Tests
 {
     public class PackageSourceCredentialScopeTests
     {
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task TransportConsultsCredentialStoreOnlyForItsConfiguredSource(bool sameOrigin)
+        {
+            using var server = new MockServer();
+            server.Get.Add("/resource", _ => new Action<HttpListenerResponse>(response =>
+            {
+                response.StatusCode = (int)HttpStatusCode.Unauthorized;
+                response.Headers[HttpResponseHeader.WwwAuthenticate] = "Basic realm=\"catalog\"";
+            }));
+            server.Start();
+
+            var resource = new Uri(new Uri(server.Uri), "resource");
+            var source = new PackageSource(sameOrigin ? server.Uri : "https://catalog.example/");
+            using var transport = new HttpClientHandler { UseProxy = false };
+            using var handler = new HttpSourceAuthenticationHandler(source, transport, credentialService: null);
+            var store = new Mock<ICredentials>();
+            Assert.IsType<HttpSourceCredentials>(transport.Credentials).Credentials = store.Object;
+            using var client = new HttpClient(handler);
+            using var result = await client.GetAsync(resource);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, result.StatusCode);
+            store.Verify(s => s.GetCredential(resource, It.IsAny<string>()),
+                sameOrigin ? Times.AtLeastOnce() : Times.Never());
+        }
+
         [Fact]
         public async Task OutOfScopeChallengeDoesNotPromptTheSourceCredentialProvider()
         {
