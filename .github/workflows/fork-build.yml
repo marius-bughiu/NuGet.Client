@@ -5,6 +5,7 @@ on:
     paths:
       - .github/fork-release/**
       - .github/workflows/fork-build.yml
+      - src/NuGet.Core/NuGet.Packaging/**
   workflow_dispatch:
     inputs:
       operation:
