@@ -1,0 +1,51 @@
+name: Test NuGet extraction on .NET 8
+on:
+  pull_request:
+    branches: [release/8.0]
+    paths: &inputs
+      - src/NuGet.Core/NuGet.Packaging/**
+      - test/NuGet.Core.Tests/NuGet.Packaging.Test/**
+      - .github/workflows/test-nuget-extraction.yml
+      - Directory.Build.*
+      - Directory.Packages.props
+      - build/**
+  push:
+    branches: [release/8.0]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.134
+      - name: Verify close-on-exec for a normally extracted file on .NET 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i '/"allowPrerelease": true/i\    "version": "8.0.134",' global.json
+          test "$(dotnet --version)" = 8.0.134
+          project=test/NuGet.Core.Tests/NuGet.Packaging.Test
+          dotnet build "$project/NuGet.Packaging.Test.csproj" \
+            -p:NETCoreTargetFramework=net8.0 -p:TargetFrameworksExeForSigning=net8.0 -p:BuildNumber=3
+          dotnet vstest "$project/bin/Debug/net8.0/NuGet.Packaging.Test.dll" \
+            '--TestCaseFilter:FullyQualifiedName~NuGetExtractionFileIOTests' \
+            "--ResultsDirectory:$RUNNER_TEMP/extraction-regression" \
+            '--Logger:trx;LogFileName=extraction.trx'
+          python3 - <<'PYTEST'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+          result = Path(os.environ["RUNNER_TEMP"]) / "extraction-regression/extraction.trx"
+          tests = ElementTree.parse(result).findall(".//{*}UnitTestResult")
+          if len(tests) != 1 or tests[0].get("outcome") != "Passed":
+              raise SystemExit("Required Unix extraction regression did not pass")
+          PYTEST
